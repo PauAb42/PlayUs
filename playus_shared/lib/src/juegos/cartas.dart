@@ -7,7 +7,7 @@ class Blackjack extends Mesa {
   String get nombre => '21 Blackjack';
   @override
   String get reglas =>
-      'Cada asiento apuesta 2 fichas contra la banca. Blackjack paga 3:2; empate devuelve la apuesta. Puedes doblar con dos cartas, separar un par una vez y asegurar contra un as. La banca se planta en 17 suave.';
+      'Klondike de una carta. Alternen colores en las columnas y suban cada palo del as al rey. Solo un rey abre columna.';
   late final mazo = baraja(), banca = [mazo.removeLast(), mazo.removeLast()];
   late final manos = [
     for (final _ in gente)
@@ -507,10 +507,7 @@ class Solitario extends Mesa {
   Map<String, dynamic> estadoPublico() => {
     ...super.estadoPublico(),
     'reserva': mazo.length,
-    'descarte': descarte
-        .skip(descarte.length > 3 ? descarte.length - 3 : 0)
-        .map(carta)
-        .toList(),
+    'descarte': descarte.isEmpty ? [] : [carta(descarte.last)],
     'bases': [
       for (int i = 0; i < 4; i++)
         base[i] == 0 ? '' : carta(13 * i + base[i] - 1),
@@ -529,10 +526,8 @@ class Solitario extends Mesa {
     final r = <Movimiento>[];
     if (mazo.isNotEmpty) {
       r.add(
-        mover('Voltear hasta tres cartas', () {
-          for (int i = 0; i < 3 && mazo.isNotEmpty; i++) {
-            descarte.add(mazo.removeLast());
-          }
+        mover('Voltear una carta', () {
+          descarte.add(mazo.removeLast());
           avanzar();
         }),
       );

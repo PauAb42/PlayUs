@@ -1,11 +1,13 @@
-import 'package:material_ui/material_ui.dart';
+import 'dart:async';
+
 import 'package:lottie/lottie.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../net/cliente.dart';
+import '../pantallas/catalogo.dart';
+import '../pantallas/estilo.dart';
 import 'circuito.dart';
 import 'tapete.dart';
-import '../pantallas/estilo.dart';
-import '../pantallas/catalogo.dart';
 
 IconData _figura(String s) => switch (s) {
   'Gallo' || 'Pájaro' || 'Garza' || 'Cotorro' => Icons.flutter_dash,
@@ -33,6 +35,36 @@ class Partida extends StatefulWidget {
 
 class _PartidaState extends State<Partida> {
   String? origen;
+  int _segundos = 0;
+  Timer? _cronometro;
+  bool _terminado = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _iniciarCronometro();
+  }
+
+  void _iniciarCronometro() {
+    _cronometro?.cancel();
+    _cronometro = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted || _terminado) return;
+      setState(() => _segundos++);
+    });
+  }
+
+  @override
+  void dispose() {
+    _cronometro?.cancel();
+    super.dispose();
+  }
+
+  String _formatoTiempo(int total) {
+    final m = (total ~/ 60).toString().padLeft(2, '0');
+    final s = (total % 60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = widget.cliente,
@@ -46,6 +78,14 @@ class _PartidaState extends State<Partida> {
         mano = List<String>.from(e['mano'] ?? []);
     final col = e['columnas'] as int, tema = Theme.of(context).textTheme;
     final esAjedrez = juego == Juego.ajedrez, esMinas = juego == Juego.minas;
+
+    if (fin.isNotEmpty && !_terminado) {
+      _terminado = true;
+    } else if (fin.isEmpty && _terminado) {
+      _terminado = false;
+      _segundos = 0;
+    }
+
     void enviar(int i) {
       setState(() => origen = null);
       c.accion({'opcion': i, 'revision': revision});
@@ -102,6 +142,7 @@ class _PartidaState extends State<Partida> {
             ),
       ],
     );
+
     Widget tablero() => Center(
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: tel ? 560 : 650),
@@ -176,8 +217,9 @@ class _PartidaState extends State<Partida> {
                                       ],
                                     ),
                                   );
-                                  if (mounted && elegido != null)
+                                  if (mounted && elegido != null) {
                                     enviar(elegido);
+                                  }
                                 }
                               } else if (revelar >= 0) {
                                 enviar(revelar);
@@ -217,8 +259,9 @@ class _PartidaState extends State<Partida> {
         ),
       ),
     );
+
     return ListView(
-      padding: EdgeInsets.all(juego == Juego.solitario && tel ? 6 : 18),
+      padding: EdgeInsets.all(juego == Juego.solitario && tel ? 10 : 18),
       children: [
         Center(
           child: ConstrainedBox(
@@ -226,19 +269,56 @@ class _PartidaState extends State<Partida> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  juego.nombre,
-                  style: tema.headlineMedium?.copyWith(
-                    fontWeight: FontWeight.w900,
-                  ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      juego.nombre,
+                      style: tema.headlineMedium?.copyWith(
+                        fontWeight: FontWeight.w900,
+                        color: tinta,
+                      ),
+                    ),
+                    // Contador de tiempo
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: panel,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: borde),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.timer_outlined,
+                            size: 16,
+                            color: tinta,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            _formatoTiempo(_segundos),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 14,
+                              color: tinta,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 ExpansionTile(
                   tilePadding: EdgeInsets.zero,
                   title: const Text('Cómo se juega'),
                   leading: const Icon(
                     Icons.menu_book_outlined,
-                    color: primario,
+                    color: tinta,
                   ),
                   children: [
                     Padding(
@@ -247,16 +327,22 @@ class _PartidaState extends State<Partida> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
+
+                // Tarjeta blanca limpia (sin fondo azul)
                 Container(
-                  padding: EdgeInsets.all(juego == Juego.solitario ? 6 : 16),
+                  padding: EdgeInsets.all(juego == Juego.solitario ? 12 : 16),
                   decoration: BoxDecoration(
-                    color: Color.alphaBlend(
-                      juego.color.withValues(alpha: .26),
-                      Colors.white,
-                    ),
-                    border: Border.all(color: juego.color),
+                    color: Colors.white,
+                    border: Border.all(color: borde, width: 1.4),
                     borderRadius: BorderRadius.circular(20),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.03),
+                        blurRadius: 16,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -281,22 +367,31 @@ class _PartidaState extends State<Partida> {
                             ? 'Tu turno'
                             : 'Turno de ${e['turno']}',
                         style: tema.titleLarge?.copyWith(
-                          fontWeight: FontWeight.bold,
+                          fontWeight: FontWeight.w800,
+                          color: tinta,
                         ),
                       ),
                       const SizedBox(height: 14),
                       if (juego == Juego.parchis)
-                        Circuito([
-                          for (final h in e['fichas']) List<int>.from(h),
-                        ]),
-                      if (col > 0)
+                        Circuito(
+                          estado: e,
+                          opciones: opciones,
+                          enviar: enviar,
+                          esTv: !tel,
+                        )
+                      else if (col > 0)
                         InteractiveViewer(
                           minScale: 1,
                           maxScale: 3,
                           child: tablero(),
                         )
                       else if (juego == Juego.solitario && e['pilas'] != null)
-                        Tapete(estado: e, opciones: opciones, enviar: enviar)
+                        Tapete(
+                          estado: e,
+                          opciones: opciones,
+                          enviar: enviar,
+                          esTv: !tel,
+                        )
                       else if (juego == Juego.loteria)
                         Center(
                           child: Container(
@@ -330,6 +425,7 @@ class _PartidaState extends State<Partida> {
                     ],
                   ),
                 ),
+
                 if (mano.isNotEmpty) ...[
                   const SizedBox(height: 18),
                   Text(
@@ -389,6 +485,7 @@ class _PartidaState extends State<Partida> {
                   else
                     fichas(mano, privadas: true),
                 ],
+
                 if (opciones.isNotEmpty) ...[
                   const SizedBox(height: 16),
                   if (esAjedrez || esMinas)
@@ -410,7 +507,38 @@ class _PartidaState extends State<Partida> {
                                 ].contains(s)) &&
                             (!esMinas || !s.startsWith('Revelar ')) &&
                             (!esAjedrez || !s.contains('→')))
-                          FilledButton.tonal(
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: s == 'Cerrar intento'
+                                  ? const Color(0xfffff1f2)
+                                  : Colors.white,
+                              foregroundColor: s == 'Cerrar intento'
+                                  ? const Color(0xffbe123c)
+                                  : tinta,
+                              side: BorderSide(
+                                color: s == 'Cerrar intento'
+                                    ? const Color(0xfffecdd3)
+                                    : borde,
+                                width: 1.4,
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 12,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            icon: Icon(
+                              s == 'Deshacer'
+                                  ? Icons.undo_rounded
+                                  : s == 'Nueva partida'
+                                  ? Icons.refresh_rounded
+                                  : s == 'Cerrar intento'
+                                  ? Icons.flag_outlined
+                                  : Icons.play_arrow_rounded,
+                              size: 18,
+                            ),
                             onPressed: () async {
                               if (juego == Juego.solitario &&
                                   (s == 'Nueva partida' ||
@@ -433,6 +561,9 @@ class _PartidaState extends State<Partida> {
                                         child: const Text('Seguir jugando'),
                                       ),
                                       FilledButton(
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: tinta,
+                                        ),
                                         onPressed: () => Navigator.pop(d, true),
                                         child: Text(s),
                                       ),
@@ -440,14 +571,23 @@ class _PartidaState extends State<Partida> {
                                   ),
                                 );
                                 if (!mounted || aceptar != true) return;
+                                if (s == 'Nueva partida') {
+                                  setState(() => _segundos = 0);
+                                }
                               }
                               enviar(i);
                             },
-                            child: Text(s),
+                            label: Text(
+                              s,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
                     ],
                   ),
                 ],
+
                 if (e['mensaje'] != '')
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 12),
@@ -475,9 +615,13 @@ class _PartidaState extends State<Partida> {
                     (fin.isNotEmpty ||
                         (c.lobby?['permitirAnfitrionSolo'] == true &&
                             (c.lobby?['jugadores'] as List).length == 1)))
-                  FilledButton(
-                    onPressed: c.volverLobby,
-                    child: const Text('Elegir otro juego'),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(backgroundColor: tinta),
+                      onPressed: c.volverLobby,
+                      child: const Text('Elegir otro juego'),
+                    ),
                   ),
               ],
             ),
