@@ -1,0 +1,7 @@
+Dado y confeti de Google, Animated Noto Emoji.
+https://googlefonts.github.io/noto-emoji-files/
+Licencia Creative Commons Attribution 4.0 International.
+https://creativecommons.org/licenses/by/4.0/
+Originales sin modificar:
+https://fonts.gstatic.com/s/e/notoemoji/latest/1f3b2/lottie.json
+https://fonts.gstatic.com/s/e/notoemoji/latest/1f389/lottie.json
