@@ -210,10 +210,16 @@ class Parchis extends Mesa {
   int get maxJugadores => 4;
   @override
   String get reglas =>
-      'Lleva cuatro fichas a meta con tirada exacta. Salir con cinco es obligatorio si hay sitio. Seis repite (siete pasos si todas salieron); tres seises mandan la última ficha a casa salvo en el pasillo. Captura: avanza 20. Meta: avanza 10. Dos fichas forman barrera.';
+      'Lleva cuatro fichas a meta con tirada exacta. Tiras dos dados y eliges cuál mover primero. Sales de casa con un 5 (o sumando 5). Dobles repiten turno. Captura: +20. Meta: +10.';
+
   late final fichas = [for (final _ in gente) List.filled(4, -1)];
-  int dado = 0, premio = 0, seises = 0;
+  final podio = <int>[];
+  int dado1 = 0, dado2 = 0;
+  int ultimoDado1 = 1, ultimoDado2 = 1;
+  final dadosRestantes = <int>[];
+  int premio = 0, dobles = 0;
   int? ultima;
+
   @override
   void preparar() {
     fichas.length;
@@ -228,110 +234,206 @@ class Parchis extends Mesa {
       : n >= 64
       ? 'Pasillo ${n - 63}'
       : 'Casilla ${(casilla(p, n) + 4) % 68 + 1}';
+
   List<(int, int)> ocupantes(int c) => [
     for (final (q, h) in fichas.indexed)
       for (final (k, n) in h.indexed)
         if (n >= 0 && n < 64 && casilla(q, n) == c) (q, k),
   ];
+
   @override
   List<String> get mesa => [
     for (final (p, h) in fichas.indexed)
       '${gente[p].nombre} · ${h.map((v) => lugar(p, v)).join(' / ')}',
-    if (dado != 0) 'Dado · $dado',
+    'Dado · $ultimoDado1+$ultimoDado2',
   ];
+
   @override
   List<String> mano(int p) => [
     for (final (i, v) in fichas[p].indexed) 'Ficha ${i + 1} · ${lugar(p, v)}',
   ];
+
   @override
   Map<String, dynamic> estadoPublico() => {
     ...super.estadoPublico(),
+    'dados': [ultimoDado1, ultimoDado2],
+    'dadosRestantes': [...dadosRestantes],
+    'premio': premio,
+    'podio': [for (final idx in podio) gente[idx].nombre],
     'sectores': [for (int p = 0; p < gente.length; p++) sector(p)],
     'fichas': [
       for (final h in fichas) [...h],
     ],
   };
+
+  void _avanzarActivo() {
+    for (int i = 0; i < gente.length; i++) {
+      avanzar();
+      if (!podio.contains(turno)) break;
+    }
+  }
+
   void cerrar() {
     premio = 0;
-    if (dado != 6) {
-      avanzar();
-      seises = 0;
+    dadosRestantes.clear();
+    final esDoble = dado1 != 0 && dado1 == dado2;
+    if (!esDoble || podio.contains(turno)) {
+      _avanzarActivo();
+      dobles = 0;
       ultima = null;
     }
-    dado = 0;
+    dado1 = 0;
+    dado2 = 0;
+  }
+
+  void _aplicarMovimiento(int p, int i, int v, int d) {
+    final h = fichas[p];
+    final alli = d < 64 ? ocupantes(casilla(p, d)) : <(int, int)>[];
+    final segura = [0, 7, 12].contains(casilla(p, d) % 17);
+    final rival = alli.where((c) => c.$1 != p).lastOrNull;
+    premio = 0;
+    if (rival != null && (!segura || (v < 0 && alli.length == 2))) {
+      fichas[rival.$1][rival.$2] = -1;
+      premio = 20;
+      mensaje = '$actual comió una ficha de ${gente[rival.$1].nombre} (+20)';
+    }
+    h[i] = d;
+    ultima = i;
+    if (d == 71) {
+      premio = 10;
+      puntos[p]++;
+    }
+    if (puntos[p] == 4) {
+      if (!podio.contains(p)) podio.add(p);
+      final metaGanadores = gente.length > 1 ? gente.length - 1 : 1;
+      if (podio.length >= metaGanadores) {
+        for (int q = 0; q < gente.length; q++) {
+          if (!podio.contains(q)) podio.add(q);
+        }
+        resultado = '¡${gente[podio.first].nombre} ganó la partida!';
+      } else {
+        mensaje = '¡${gente[p].nombre} aseguró el ${podio.length}.º lugar!';
+        cerrar();
+      }
+    } else if (premio == 0 && dadosRestantes.isEmpty) {
+      cerrar();
+    }
+  }
+
+  bool _bloqueado(int p, int v, int d) {
+    final h = fichas[p];
+    for (int k = v + 1; k <= d; k++) {
+      final ocup = k < 64
+          ? ocupantes(casilla(p, k)).length
+          : h.where((n) => n == k).length;
+      if (k != 71 && ocup >= 2 && !(v < 0 && k == 0)) return true;
+    }
+    return false;
   }
 
   @override
   List<Movimiento> opciones(int p) {
-    if (dado == 0)
+    if (dadosRestantes.isEmpty && premio == 0) {
       return [
         mover('Tirar el dado', () {
-          dado = azar.nextInt(6) + 1;
-          if (dado == 6) seises++;
-          mensaje = '$actual sacó $dado';
-          if (seises == 3) {
+          dado1 = azar.nextInt(6) + 1;
+          dado2 = azar.nextInt(6) + 1;
+          ultimoDado1 = dado1;
+          ultimoDado2 = dado2;
+          if (dado1 == dado2) dobles++;
+          mensaje = '$actual sacó $dado1 y $dado2';
+          if (dobles == 3) {
             if (ultima != null &&
                 fichas[p][ultima!] >= 0 &&
-                fichas[p][ultima!] < 64)
+                fichas[p][ultima!] < 64) {
               fichas[p][ultima!] = -1;
-            dado = 1;
+            }
+            dado1 = 1;
+            dado2 = 2;
             cerrar();
+            return;
           }
+          dadosRestantes
+            ..clear()
+            ..addAll([dado1, dado2]);
         }),
       ];
-    final h = fichas[p],
-        pasos = premio != 0
-            ? premio
-            : dado == 6 && !h.contains(-1)
-            ? 7
-            : dado;
-    final salida = ocupantes(casilla(p, 0));
-    final debeSalir =
-        premio == 0 &&
-        dado == 5 &&
-        h.contains(-1) &&
-        (salida.length < 2 || salida.any((v) => v.$1 != p));
-    final normales = <Movimiento>[], abrir = <Movimiento>[];
-    for (final (i, v) in h.indexed) {
-      if (v == 71 || debeSalir != (v < 0)) continue;
-      final d = v < 0 ? 0 : v + pasos;
-      if (d > 71) continue;
-      bool bloqueado = false;
-      for (int k = v + 1; k <= d; k++) {
-        final ocup = k < 64
-            ? ocupantes(casilla(p, k)).length
-            : h.where((n) => n == k).length;
-        if (k != 71 && ocup >= 2 && !(v < 0 && k == 0)) bloqueado = true;
-      }
-      if (bloqueado) continue;
-      final mov = mover('Ficha ${i + 1} → ${lugar(p, d)}', () {
-        final alli = d < 64 ? ocupantes(casilla(p, d)) : <(int, int)>[];
-        final segura = [0, 7, 12].contains(casilla(p, d) % 17);
-        final rival = alli.where((c) => c.$1 != p).lastOrNull;
-        premio = 0;
-        if (rival != null && (!segura || v < 0 && alli.length == 2)) {
-          fichas[rival.$1][rival.$2] = -1;
-          premio = 20;
-        }
-        h[i] = d;
-        ultima = i;
-        if (d == 71) {
-          premio = 10;
-          puntos[p]++;
-        }
-        if (puntos[p] == 4) {
-          resultado = '¡$actual llevó las cuatro fichas a meta!';
-        } else if (premio == 0) {
-          cerrar();
-        }
-      });
-      normales.add(mov);
-      if (v >= 0 && v < 71 && h.where((n) => n == v).length >= 2)
-        abrir.add(mov);
     }
-    if (premio == 0 && dado == 6 && abrir.isNotEmpty) return abrir;
-    return normales.isEmpty
-        ? [mover('Sin movimiento · continuar', cerrar)]
-        : normales;
+
+    final h = fichas[p];
+    final movs = <Movimiento>[];
+
+    if (premio > 0) {
+      final pasos = premio;
+      for (final (i, v) in h.indexed) {
+        if (v < 0 || v == 71) continue;
+        final d = v + pasos;
+        if (d > 71 || _bloqueado(p, v, d)) continue;
+        movs.add(
+          mover('Ficha ${i + 1} (+$pasos) → ${lugar(p, d)}', () {
+            _aplicarMovimiento(p, i, v, d);
+          }),
+        );
+      }
+      return movs.isEmpty
+          ? [
+              mover('Sin movimiento · continuar', () {
+                premio = 0;
+                if (dadosRestantes.isEmpty) cerrar();
+              }),
+            ]
+          : movs;
+    }
+
+    final salida = ocupantes(casilla(p, 0));
+    final hayEspacioSalida = salida.length < 2 || salida.any((v) => v.$1 != p);
+
+    if (dadosRestantes.contains(5) && h.contains(-1) && hayEspacioSalida) {
+      for (final (i, v) in h.indexed) {
+        if (v >= 0) continue;
+        movs.add(
+          mover('Ficha ${i + 1} (5) → ${lugar(p, 0)}', () {
+            dadosRestantes.remove(5);
+            _aplicarMovimiento(p, i, -1, 0);
+          }),
+        );
+      }
+    } else if (dadosRestantes.length == 2 &&
+        dadosRestantes[0] + dadosRestantes[1] == 5 &&
+        h.contains(-1) &&
+        hayEspacioSalida) {
+      for (final (i, v) in h.indexed) {
+        if (v >= 0) continue;
+        movs.add(
+          mover('Ficha ${i + 1} (5) → ${lugar(p, 0)}', () {
+            dadosRestantes.clear();
+            _aplicarMovimiento(p, i, -1, 0);
+          }),
+        );
+      }
+    }
+
+    for (final val in dadosRestantes.toSet()) {
+      for (final (i, v) in h.indexed) {
+        if (v < 0 || v == 71) continue;
+        final d = v + val;
+        if (d > 71 || _bloqueado(p, v, d)) continue;
+        movs.add(
+          mover('Ficha ${i + 1} ($val) → ${lugar(p, d)}', () {
+            dadosRestantes.remove(val);
+            _aplicarMovimiento(p, i, v, d);
+          }),
+        );
+      }
+    }
+
+    return movs.isEmpty
+        ? [
+            mover('Sin movimiento · continuar', () {
+              dadosRestantes.clear();
+              cerrar();
+            }),
+          ]
+        : movs;
   }
 }

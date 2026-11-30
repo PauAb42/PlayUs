@@ -107,7 +107,7 @@ class _PantallaTelefonoState extends State<PantallaTelefono> {
       ),
     );
     if (salir == true && mounted) {
-      Navigator.maybePop(context);
+      context.read<Cliente>().salir();
     }
   }
 

@@ -124,6 +124,20 @@ class Cliente extends ChangeNotifier {
   void iniciar() => _enviar(Tipos.iniciar);
   void volverLobby() => _enviar(Tipos.volverLobby);
   void accion(Map<String, dynamic> datos) => _enviar(Tipos.accion, datos);
+  void salir() {
+    _canal?.sink.close();
+    _canal = null;
+    conectado = false;
+    jugadorId = null;
+    codigo = null;
+    _credencial = null;
+    lobby = null;
+    estadoPublico = null;
+    estadoPrivado = null;
+    juegoActivo = null;
+    error = null;
+    notifyListeners();
+  }
 
   @override
   void dispose() {

@@ -313,21 +313,6 @@ class _PartidaState extends State<Partida> {
                   ],
                 ),
                 const SizedBox(height: 6),
-                ExpansionTile(
-                  tilePadding: EdgeInsets.zero,
-                  title: const Text('Cómo se juega'),
-                  leading: const Icon(
-                    Icons.menu_book_outlined,
-                    color: tinta,
-                  ),
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Text(e['reglas'] as String),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
 
                 // Tarjeta blanca limpia (sin fondo azul)
                 Container(
@@ -354,6 +339,11 @@ class _PartidaState extends State<Partida> {
                           repeat: false,
                           animate: !MediaQuery.disableAnimationsOf(context),
                         ),
+                      if (fin.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        _PodioPartida(estado: e),
+                        const SizedBox(height: 16),
+                      ],
                       Text(
                         fin.isNotEmpty
                             ? fin
@@ -425,8 +415,20 @@ class _PartidaState extends State<Partida> {
                     ],
                   ),
                 ),
+                const SizedBox(height: 12),
+                ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  title: const Text('Cómo se juega'),
+                  leading: const Icon(Icons.menu_book_outlined, color: tinta),
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(e['reglas'] as String),
+                    ),
+                  ],
+                ),
 
-                if (mano.isNotEmpty) ...[
+                if (mano.isNotEmpty && juego != Juego.parchis) ...[
                   const SizedBox(height: 18),
                   Text(
                     juego == Juego.loteria ? 'Tu tabla' : 'Tu juego',
@@ -486,7 +488,7 @@ class _PartidaState extends State<Partida> {
                     fichas(mano, privadas: true),
                 ],
 
-                if (opciones.isNotEmpty) ...[
+                if (opciones.isNotEmpty && juego != Juego.parchis) ...[
                   const SizedBox(height: 16),
                   if (esAjedrez || esMinas)
                     Text(
@@ -628,6 +630,101 @@ class _PartidaState extends State<Partida> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _PodioPartida extends StatelessWidget {
+  final Map<String, dynamic> estado;
+  const _PodioPartida({required this.estado});
+
+  @override
+  Widget build(BuildContext context) {
+    final marcador = List.from(estado['marcador'] as List);
+    final podioNombres = List<String>.from(estado['podio'] ?? []);
+
+    // Ordena según el podio oficial (ej. Parchís) o por puntos de mayor a menor
+    final ordenados = podioNombres.isNotEmpty
+        ? [
+            for (final nombre in podioNombres)
+              ...marcador.where((m) => m['nombre'] == nombre),
+          ]
+        : (List.from(marcador)..sort(
+            (a, b) => (b['puntos'] as int).compareTo(a['puntos'] as int),
+          ));
+
+    Widget escalon(int pos, double altura, Color color) {
+      if (pos >= ordenados.length) return const SizedBox();
+      final j = ordenados[pos];
+      return Expanded(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AvatarJugador(indice: j['avatar'] as int? ?? pos, tamano: 44),
+            const SizedBox(height: 6),
+            Text(
+              j['nombre'] as String,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w800, color: tinta),
+            ),
+            const SizedBox(height: 6),
+            Container(
+              height: altura,
+              margin: const EdgeInsets.symmetric(horizontal: 4),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(12),
+                ),
+              ),
+              child: Text(
+                '${pos + 1}.º',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 16, 12, 0),
+      decoration: BoxDecoration(
+        color: panel,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: borde),
+      ),
+      child: Column(
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              if (ordenados.length >= 2)
+                escalon(1, 64, const Color(0xff94a3b8)), // 2.º Plata
+              escalon(0, 92, const Color(0xfff59e0b)), // 1.º Oro
+              if (ordenados.length >= 3)
+                escalon(2, 48, const Color(0xffb45309)), // 3.º Bronce
+            ],
+          ),
+          if (ordenados.length > 3)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Text(
+                '4.º ${ordenados[3]['nombre']}',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: tintaSuave,
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
