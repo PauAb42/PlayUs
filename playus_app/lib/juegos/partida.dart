@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../net/cliente.dart';
 import '../pantallas/catalogo.dart';
 import '../pantallas/estilo.dart';
+import 'mesa_loteria.dart';
 import 'mesa_ajedrez.dart';
 import 'circuito.dart';
 import 'mesa_poker.dart';
@@ -410,32 +411,12 @@ class _PartidaState extends State<Partida> {
                           esTv: !tel,
                         )
                       else if (juego == Juego.loteria)
-                        Center(
-                          child: Container(
-                            width: 175,
-                            padding: const EdgeInsets.all(18),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              border: Border.all(color: primario, width: 2),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Column(
-                              children: [
-                                Text(mesa.first),
-                                const Divider(),
-                                Icon(
-                                  _figura(mesa.last),
-                                  size: 52,
-                                  color: primario,
-                                ),
-                                Text(
-                                  mesa.last,
-                                  style: tema.titleLarge,
-                                  textAlign: TextAlign.center,
-                                ),
-                              ],
-                            ),
-                          ),
+                        MesaLoteria(
+                          estado: e,
+                          opciones: opciones,
+                          mano: mano,
+                          enviar: enviar,
+                          esTv: !tel,
                         )
                       else
                         fichas(mesa),
@@ -459,7 +440,8 @@ class _PartidaState extends State<Partida> {
                     juego != Juego.parchis &&
                     juego != Juego.uno &&
                     juego != Juego.ajedrez &&
-                    juego != Juego.poker) ...[
+                    juego != Juego.poker &&
+                    juego != Juego.loteria) ...[
                   const SizedBox(height: 18),
                   Text(
                     juego == Juego.loteria ? 'Tu tabla' : 'Tu juego',
@@ -523,7 +505,8 @@ class _PartidaState extends State<Partida> {
                     juego != Juego.parchis &&
                     juego != Juego.uno &&
                     juego != Juego.ajedrez &&
-                    juego != Juego.poker) ...[
+                    juego != Juego.poker &&
+                    juego != Juego.loteria) ...[
                   const SizedBox(height: 16),
                   if (esAjedrez || esMinas)
                     Text(

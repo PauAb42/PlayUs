@@ -89,6 +89,8 @@ class Minas extends Mesa {
   }
 }
 
+enum ModoLoteria { tablaLlena, linea, cuatroEsquinas, centro }
+
 class Loteria extends Mesa {
   @override
   String get id => 'loteria';
@@ -96,9 +98,14 @@ class Loteria extends Mesa {
   String get nombre => 'Lotería';
   @override
   String get reglas =>
-      'Revisa tu tabla de 4 × 4 en cada canto. Marca la figura si la tienes. La primera fila, columna o diagonal completa gana.';
-  final figuras = 'Gallo|Diablito|Dama|Catrín|Paraguas|Sirena|Escalera|Botella|Barril|Árbol|Melón|Valiente|Gorrito|Muerte|Pera|Bandera|Bandolón|Violoncello|Garza|Pájaro|Mano|Bota|Luna|Cotorro|Borracho|Negrito|Corazón|Sandía|Tambor|Camarón|Jaras|Músico|Araña|Soldado|Estrella|Cazo|Mundo|Apache|Nopal|Alacrán|Rosa|Calavera|Campana|Cantarito|Venado|Sol|Corona|Chalupa|Pino|Pescado|Palma|Maceta|Arpa|Rana'
-      .split('|');
+      'Las cartas salen automáticamente cada 10 segundos. Pon un frijol en tu tabla de 4 × 4 cuando reconozcas la carta. Gana quien llene las 16 casillas (Tabla Llena) y grite ¡Lotería!';
+
+  final ModoLoteria modo = ModoLoteria.tablaLlena;
+
+  final figuras =
+      'Gallo|Diablito|Dama|Catrín|Paraguas|Sirena|Escalera|Botella|Barril|Árbol|Melón|Valiente|Gorrito|Muerte|Pera|Bandera|Bandolón|Violoncello|Garza|Pájaro|Mano|Bota|Luna|Cotorro|Borracho|Negrito|Corazón|Sandía|Tambor|Camarón|Jaras|Músico|Araña|Soldado|Estrella|Cazo|Mundo|Apache|Nopal|Alacrán|Rosa|Calavera|Campana|Cantarito|Venado|Sol|Corona|Chalupa|Pino|Pescado|Palma|Maceta|Arpa|Rana'
+          .split('|');
+
   late final mazo = List.generate(figuras.length, (i) => i)..shuffle(azar),
       tablas = [
         for (final _ in gente)
@@ -108,97 +115,122 @@ class Loteria extends Mesa {
           )..shuffle(azar)).take(16).toList(),
       ],
       marcas = [for (final _ in gente) <int>{}];
+
   int canto = 0;
+  DateTime _ultimoCanto = DateTime.now();
+
   @override
   void preparar() {
     tablas.length;
+    _ultimoCanto = DateTime.now();
   }
 
   @override
   List<String> get mesa => ['Carta ${canto + 1}', figuras[mazo[canto]]];
+
   @override
   List<String> mano(int p) => [
     for (final n in tablas[p])
       '${marcas[p].contains(n) ? '✓ ' : ''}${figuras[n]}',
   ];
-  bool lineaCon(int p, int n) {
-    final nueva = marcas[p].add(n);
-    final gana = linea(p);
-    if (nueva) marcas[p].remove(n);
-    return gana;
+
+  @override
+  Map<String, dynamic> estadoPublico() => {
+    ...super.estadoPublico(),
+    'canto': canto + 1,
+    'totalCartas': figuras.length,
+    'cartaActual': figuras[mazo[canto]],
+    'numeroActual': mazo[canto] + 1,
+  };
+
+  bool _cumplePatron(int p) {
+    final h = tablas[p];
+    final salidas = mazo.take(canto + 1).toSet();
+    final validas = marcas[p].intersection(salidas);
+
+    return switch (modo) {
+      ModoLoteria.tablaLlena => validas.containsAll(h),
+      ModoLoteria.cuatroEsquinas => validas.containsAll([
+        h[0],
+        h[3],
+        h[12],
+        h[15],
+      ]),
+      ModoLoteria.centro => validas.containsAll([h[5], h[6], h[9], h[10]]),
+      ModoLoteria.linea => [
+        for (int i = 0; i < 4; i++) [for (int k = 0; k < 4; k++) h[i * 4 + k]],
+        for (int i = 0; i < 4; i++) [for (int k = 0; k < 4; k++) h[i + k * 4]],
+        [h[0], h[5], h[10], h[15]],
+        [h[3], h[6], h[9], h[12]],
+      ].any(validas.containsAll),
+    };
   }
 
-  bool linea(int p) {
-    final h = tablas[p], m = marcas[p];
-    return [
-      for (int i = 0; i < 4; i++) [for (int k = 0; k < 4; k++) h[i * 4 + k]],
-      for (int i = 0; i < 4; i++) [for (int k = 0; k < 4; k++) h[i + k * 4]],
-      [h[0], h[5], h[10], h[15]],
-      [h[3], h[6], h[9], h[12]],
-    ].any(m.containsAll);
-  }
-
-  // Cada teléfono responde una vez al mismo canto. El número de canto
-  // identifica la acción incluso si otro jugador marcó mientras tanto.
-  final revisaron = <int>{};
   @override
   Map<String, dynamic> estadoPrivado(String jugadorId) {
     final p = gente.indexWhere((j) => j.id == jugadorId);
     return {
       ...estadoPublico(),
-      'revision': canto,
       'mano': mano(p),
-      'opciones': terminado || revisaron.contains(p)
-          ? <String>[]
-          : opciones(p).map((m) => m.texto).toList(),
+      'opciones': terminado ? <String>[] : const ['Jugar'],
     };
   }
 
   @override
   ResultadoAccion manejarAccion(String jugadorId, Map<String, dynamic> datos) {
     final p = gente.indexWhere((j) => j.id == jugadorId);
-    if (p < 0 ||
-        terminado ||
-        revisaron.contains(p) ||
-        datos['revision'] != canto ||
-        datos['opcion'] != 0) {
-      return const ResultadoAccion.error('Ese canto ya fue atendido.');
+    if (p < 0 || terminado) {
+      return const ResultadoAccion.error('La partida ya terminó.');
     }
-    opciones(p).single.aplicar();
-    revision++;
-    return const ResultadoAccion.ok();
+    final op = datos['opcion'];
+    if (op is! int) {
+      return const ResultadoAccion.error('Acción no válida.');
+    }
+
+    // 0..15: Poner o quitar frijol manualmente en la casilla
+    if (op >= 0 && op < 16) {
+      final cartaId = tablas[p][op];
+      if (!marcas[p].remove(cartaId)) {
+        marcas[p].add(cartaId);
+      }
+      puntos[p] = marcas[p].length;
+      revision++;
+      return const ResultadoAccion.ok();
+    }
+
+    // 16: Reclamar ¡Lotería! (validación contra cartas que ya salieron)
+    if (op == 16) {
+      if (_cumplePatron(p)) {
+        puntos[p] = 16;
+        resultado = '¡Lotería! Ganó ${gente[p].nombre}';
+      } else {
+        mensaje = 'Falsa Lotería de ${gente[p].nombre} · El juego continúa';
+      }
+      revision++;
+      return const ResultadoAccion.ok();
+    }
+
+    // 17: Avance automático de carta cada 10 segundos
+    if (op == 17) {
+      if (DateTime.now().difference(_ultimoCanto).inSeconds < 9) {
+        return const ResultadoAccion.ok();
+      }
+      if (canto + 1 < mazo.length) {
+        canto++;
+        _ultimoCanto = DateTime.now();
+        mensaje = '';
+      } else {
+        resultado = 'Se agotaron las 54 cartas · Empate';
+      }
+      revision++;
+      return const ResultadoAccion.ok();
+    }
+
+    return const ResultadoAccion.error('Acción desconocida.');
   }
 
   @override
-  List<Movimiento> opciones(int p) {
-    final n = mazo[canto], tiene = tablas[p].contains(n);
-    return [
-      mover(
-        tiene
-            ? (lineaCon(p, n) ? 'Cantar ¡Lotería!' : 'Marcar ${figuras[n]}')
-            : 'Ya revisé mi tabla',
-        () {
-          revisaron.add(p);
-          if (tiene) {
-            marcas[p].add(n);
-            puntos[p]++;
-            if (linea(p)) {
-              resultado = '¡Lotería! ${gente[p].nombre}';
-              return;
-            }
-          }
-          if (revisaron.length == gente.length) {
-            revisaron.clear();
-            canto++;
-          }
-          turno = List.generate(
-            gente.length,
-            (i) => i,
-          ).firstWhere((i) => !revisaron.contains(i));
-        },
-      ),
-    ];
-  }
+  List<Movimiento> opciones(int p) => const [];
 }
 
 class Parchis extends Mesa {
