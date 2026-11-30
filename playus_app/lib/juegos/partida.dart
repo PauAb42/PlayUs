@@ -8,6 +8,7 @@ import '../pantallas/catalogo.dart';
 import '../pantallas/estilo.dart';
 import 'mesa_ajedrez.dart';
 import 'circuito.dart';
+import 'mesa_poker.dart';
 import 'mesa_uno.dart';
 import 'tapete.dart';
 
@@ -387,6 +388,14 @@ class _PartidaState extends State<Partida> {
                           enviar: enviar,
                           esTv: !tel,
                         )
+                      else if (juego == Juego.poker)
+                        MesaPoker(
+                          estado: e,
+                          opciones: opciones,
+                          mano: mano,
+                          enviar: enviar,
+                          esTv: !tel,
+                        )
                       else if (col > 0)
                         InteractiveViewer(
                           minScale: 1,
@@ -449,7 +458,8 @@ class _PartidaState extends State<Partida> {
                 if (mano.isNotEmpty &&
                     juego != Juego.parchis &&
                     juego != Juego.uno &&
-                    juego != Juego.ajedrez) ...[
+                    juego != Juego.ajedrez &&
+                    juego != Juego.poker) ...[
                   const SizedBox(height: 18),
                   Text(
                     juego == Juego.loteria ? 'Tu tabla' : 'Tu juego',
@@ -512,7 +522,8 @@ class _PartidaState extends State<Partida> {
                 if (opciones.isNotEmpty &&
                     juego != Juego.parchis &&
                     juego != Juego.uno &&
-                    juego != Juego.ajedrez) ...[
+                    juego != Juego.ajedrez &&
+                    juego != Juego.poker) ...[
                   const SizedBox(height: 16),
                   if (esAjedrez || esMinas)
                     Text(

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'mesa.dart';
 
 class Poker extends Mesa {
@@ -6,8 +8,13 @@ class Poker extends Mesa {
   @override
   String get nombre => 'Poker Texas Hold’em';
   @override
+  int get minJugadores => 2;
+  @override
+  int get maxJugadores => 6;
+  @override
   String get reglas =>
-      'Hold’em con límite fijo. Ciegas 1/2 y 100 fichas por persona. Apuestas de 2 antes y después del flop, de 4 en turn y river. Hasta cuatro apuestas por calle.';
+      'Texas Hold’em con ciegas 1/2 y 100 fichas. Recibes 2 cartas privadas y se revelan 5 comunitarias (Flop, Turn y River). Gana la mejor mano de 5 cartas o quien quede solo en el bote.';
+
   late final mazo = baraja(),
       manos = [
         for (final _ in gente) [mazo.removeLast(), mazo.removeLast()],
@@ -15,20 +22,32 @@ class Poker extends Mesa {
   final comunidad = <int>[], retirados = <int>{}, listos = <int>{};
   late final puestos = List.filled(gente.length, 0);
   int apuesta = 2, bote = 3;
-  late int boton;
+  late int boton, ciegaChica, ciegaGrande;
+
   int get unidad => comunidad.length < 4 ? 2 : 4;
+
+  String get fase => terminado
+      ? 'SHOWDOWN'
+      : comunidad.isEmpty
+      ? 'PRE-FLOP'
+      : comunidad.length == 3
+      ? 'FLOP'
+      : comunidad.length == 4
+      ? 'TURN'
+      : 'RIVER';
+
   @override
   void preparar() {
     manos.length;
     puntos.fillRange(0, puntos.length, 100);
     boton = azar.nextInt(gente.length);
-    final chica = (boton + (gente.length == 2 ? 0 : 1)) % gente.length,
-        grande = (chica + 1) % gente.length;
-    puestos[chica] = 1;
-    puestos[grande] = 2;
-    puntos[chica]--;
-    puntos[grande] -= 2;
-    turno = (grande + 1) % gente.length;
+    ciegaChica = (boton + (gente.length == 2 ? 0 : 1)) % gente.length;
+    ciegaGrande = (ciegaChica + 1) % gente.length;
+    puestos[ciegaChica] = 1;
+    puestos[ciegaGrande] = 2;
+    puntos[ciegaChica]--;
+    puntos[ciegaGrande] -= 2;
+    turno = (ciegaGrande + 1) % gente.length;
   }
 
   @override
@@ -38,10 +57,42 @@ class Poker extends Mesa {
     if (terminado)
       for (final (i, h) in manos.indexed)
         if (!retirados.contains(i))
-          '${gente[i].nombre} · ${h.map(carta).join(' ')}',
+          '${gente[i].nombre} ·${h.map(carta).join(' ')}',
   ];
+
   @override
   List<String> mano(int p) => manos[p].map(carta).toList();
+
+  @override
+  Map<String, dynamic> estadoPublico() => {
+    ...super.estadoPublico(),
+    'bote': bote,
+    'apuesta': apuesta,
+    'fase': fase,
+    'boton': boton,
+    'comunidad': comunidad.map(carta).toList(),
+    'puestos': [...puestos],
+    'retirados': retirados.toList(),
+    'reveladas': terminado
+        ? {
+            for (final (i, h) in manos.indexed)
+              if (!retirados.contains(i)) '$i': h.map(carta).toList(),
+          }
+        : <String, List<String>>{},
+  };
+
+  static const _nombresMano = [
+    'Carta alta',
+    'Par',
+    'Doble par',
+    'Trío',
+    'Escalera',
+    'Color',
+    'Full House',
+    'Póker',
+    'Escalera de color',
+  ];
+
   int fuerza(List<int> cinco) {
     final frecuencias = <int, int>{};
     for (final c in cinco) {
@@ -54,8 +105,9 @@ class Poker extends Mesa {
     if (valores.length == 5) {
       if (valores.first - valores.last == 4) {
         escalera = valores.first;
-      } else if (valores.first == 14 && valores[1] == 5)
+      } else if (valores.first == 14 && valores[1] == 5) {
         escalera = 5;
+      }
     }
     valores.sort((a, b) {
       final d = frecuencias[b]! - frecuencias[a]!;
@@ -102,13 +154,31 @@ class Poker extends Mesa {
     return maximo;
   }
 
+  String _nombreJugada(int puntaje) {
+    final cat = puntaje ~/ (15 * 15 * 15 * 15 * 15);
+    return _nombresMano[cat.clamp(0, _nombresMano.length - 1)];
+  }
+
   void siguiente() {
     final vivos = [
       for (int i = 0; i < gente.length; i++)
         if (!retirados.contains(i)) i,
     ];
+    final activosConFichas = [
+      for (final i in vivos)
+        if (puntos[i] > 0) i,
+    ];
+
+    final rondaLista = activosConFichas.every(listos.contains);
+
+    // Si solo queda 1 jugador o todos están all-in / terminó el river
     if (vivos.length == 1 ||
-        (listos.containsAll(vivos) && comunidad.length == 5)) {
+        (rondaLista && (comunidad.length == 5 || activosConFichas.length <= 1))) {
+      // Si faltan cartas comunitarias por all-in, se revelan todas
+      while (vivos.length > 1 && comunidad.length < 5) {
+        mazo.removeLast();
+        comunidad.add(mazo.removeLast());
+      }
       final mejores = vivos.length == 1
           ? vivos
           : (vivos..sort((a, b) => mejor(b).compareTo(mejor(a))))
@@ -118,12 +188,16 @@ class Poker extends Mesa {
         puntos[i] +=
             bote ~/ mejores.length + (k < bote % mejores.length ? 1 : 0);
       }
+      final jugada = vivos.length == 1
+          ? 'por retiro'
+          : 'con ${_nombreJugada(mejor(mejores.first))}';
       resultado =
-          'Bote de $bote para ${mejores.map((i) => gente[i].nombre).join(' y ')}';
+          'Bote de $bote para ${mejores.map((i) => gente[i].nombre).join(' y ')} ($jugada)';
       return;
     }
-    if (listos.containsAll(vivos)) {
-      mazo.removeLast(); // Carta quemada antes de cada calle.
+
+    if (rondaLista) {
+      mazo.removeLast(); // Carta quemada
       final n = comunidad.isEmpty ? 3 : 1;
       for (int k = 0; k < n; k++) {
         comunidad.add(mazo.removeLast());
@@ -134,38 +208,59 @@ class Poker extends Mesa {
       turno = boton;
       do {
         avanzar();
-      } while (retirados.contains(turno));
+      } while (retirados.contains(turno) || puntos[turno] == 0);
       return;
     }
+
     do {
       avanzar();
-    } while (retirados.contains(turno) || listos.contains(turno));
+    } while (retirados.contains(turno) ||
+        listos.contains(turno) ||
+        puntos[turno] == 0);
   }
 
   @override
   List<Movimiento> opciones(int p) {
     void pagar(int n) {
-      puntos[p] -= n;
-      bote += n;
-      puestos[p] += n;
+      final real = math.min(n, puntos[p]);
+      puntos[p] -= real;
+      bote += real;
+      puestos[p] += real;
+      if (puestos[p] > apuesta) apuesta = puestos[p];
       listos.add(p);
       siguiente();
     }
 
+    final falta = apuesta - puestos[p];
+    final puedeSubir = apuesta < 4 * unidad && puntos[p] > falta + unidad;
+
     return [
       mover(
-        apuesta == puestos[p] ? 'Pasar' : 'Igualar · ${apuesta - puestos[p]}',
-        () => pagar(apuesta - puestos[p]),
+        falta <= 0
+            ? 'Pasar'
+            : falta >= puntos[p]
+            ? 'All-in · ${puntos[p]}'
+            : 'Igualar · $falta',
+        () => pagar(falta),
       ),
-      if (apuesta < 4 * unidad)
+      if (puedeSubir)
         mover(
-          apuesta == 0 ? 'Apostar · $unidad' : 'Subir a ${apuesta + unidad}',
+          apuesta == 0 ? 'Apostar · $unidad' : 'Subir a${apuesta + unidad}',
           () {
             apuesta += unidad;
             listos.clear();
             pagar(apuesta - puestos[p]);
           },
         ),
+      if (puntos[p] > 0 && falta < puntos[p])
+        mover('All-in · ${puntos[p]}', () {
+          final nuevoTotal = puestos[p] + puntos[p];
+          if (nuevoTotal > apuesta) {
+            apuesta = nuevoTotal;
+            listos.clear();
+          }
+          pagar(puntos[p]);
+        }),
       mover('Retirarme', () {
         retirados.add(p);
         siguiente();

@@ -168,20 +168,37 @@ class _MesaUnoState extends State<MesaUno> with SingleTickerProviderStateMixin {
               child: Column(
                 children: [
                   if (marcador.isNotEmpty)
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: widget.esTv ? 20 : 10,
-                      runSpacing: 10,
-                      children: [
-                        for (int i = 0; i < marcador.length; i++)
-                          _FichaJugadorUno(
-                            nombre: marcador[i]['nombre'] as String,
-                            avatar: marcador[i]['avatar'] as int? ?? i,
-                            cartas: i < cantidades.length ? cantidades[i] : 0,
-                            enTurno: marcador[i]['nombre'] == turno,
-                            esTv: widget.esTv,
-                          ),
-                      ],
+                    LayoutBuilder(
+                      builder: (_, box) {
+                        final total = marcador.length;
+                        final cols = widget.esTv
+                            ? math.min(total, 6)
+                            : (total <= 2 ? 2 : 3);
+                        final gap = widget.esTv ? 10.0 : 6.0;
+                        final anchoFicha =
+                            (box.maxWidth - gap * (cols - 1)) / cols;
+
+                        return Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: gap,
+                          runSpacing: gap,
+                          children: [
+                            for (int i = 0; i < total; i++)
+                              SizedBox(
+                                width: anchoFicha,
+                                child: _FichaJugadorUno(
+                                  nombre: marcador[i]['nombre'] as String,
+                                  avatar: marcador[i]['avatar'] as int? ?? i,
+                                  cartas: i < cantidades.length
+                                      ? cantidades[i]
+                                      : 0,
+                                  enTurno: marcador[i]['nombre'] == turno,
+                                  esTv: widget.esTv,
+                                ),
+                              ),
+                          ],
+                        );
+                      },
                     ),
                   SizedBox(height: widget.esTv ? 28 : 18),
 
@@ -534,71 +551,62 @@ class _FichaJugadorUno extends StatelessWidget {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 220),
       padding: EdgeInsets.symmetric(
-        horizontal: esTv ? 14 : 10,
+        horizontal: esTv ? 8 : 6,
         vertical: esTv ? 8 : 6,
       ),
       decoration: BoxDecoration(
         color: enTurno
             ? Colors.white.withValues(alpha: 0.16)
             : Colors.white.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: enTurno ? const Color(0xfffbbf24) : Colors.white24,
-          width: enTurno ? 2.4 : 1.1,
+          width: enTurno ? 2.2 : 1,
         ),
       ),
-      child: Row(
+      child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          AvatarJugador(indice: avatar, tamano: esTv ? 38 : 28),
-          const SizedBox(width: 8),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
+          Stack(
+            clipBehavior: Clip.none,
             children: [
-              Text(
-                nombre,
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w800,
-                  fontSize: esTv ? 15 : 12.5,
-                ),
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    '$cartas cartas',
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: esTv ? 12.5 : 11,
-                      fontWeight: FontWeight.w600,
+              AvatarJugador(indice: avatar, tamano: esTv ? 34 : 28),
+              Positioned(
+                right: -6,
+                bottom: -3,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 5,
+                    vertical: 1,
+                  ),
+                  decoration: BoxDecoration(
+                    color: cartas == 1 ? const Color(0xffe52521) : tinta,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: Colors.white, width: 1.2),
+                  ),
+                  child: Text(
+                    cartas == 1 ? 'UNO' : '$cartas',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w900,
                     ),
                   ),
-                  if (cartas == 1) ...[
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 1,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xffe52521),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: const Text(
-                        'UNO!',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
+                ),
               ),
             ],
+          ),
+          const SizedBox(height: 5),
+          Text(
+            nombre,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w800,
+              fontSize: esTv ? 13 : 11.5,
+            ),
           ),
         ],
       ),
