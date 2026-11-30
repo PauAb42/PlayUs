@@ -139,6 +139,15 @@ class Cliente extends ChangeNotifier {
     notifyListeners();
   }
 
+  void volverAlLobby() {
+    _enviar(Tipos.volverLobby);
+    juegoActivo = null;
+    estadoPublico = null;
+    estadoPrivado = null;
+    error = null;
+    notifyListeners();
+  }
+
   @override
   void dispose() {
     _cerrado = true;

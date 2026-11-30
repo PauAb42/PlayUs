@@ -5,86 +5,118 @@ class Minas extends Mesa {
   @override
   String get id => 'minas';
   @override
-  String get nombre => 'Buscaminas competitivo';
+  String get nombre => 'Buscaminas';
+  @override
+  int get minJugadores => 1;
+  @override
+  int get maxJugadores => 6;
   @override
   String get reglas =>
-      'Banderas: encuentra minas en un campo de 16 × 16. Capturar una mina suma un punto y conserva el turno. Gana quien asegura la mayoría; con más de dos, vence la puntuación mayor.';
+      'Despeja todas las casillas seguras sin pisar ninguna mina. Usa banderas para marcar donde creas que hay peligro. Si cavas una mina, explota y pierdes la partida.';
+
   final minas = <int>{}, vistas = <int>{};
-  late final bomba = List.filled(gente.length, true);
-  static const lado = 16;
+  int _seqExplosion = 0;
+  Map<String, dynamic>? ultimaExplosion;
+
+  int get lado => gente.length <= 2
+      ? 10
+      : gente.length <= 4
+      ? 12
+      : 16;
+
+  int get totalCasillas => lado * lado;
+  int get totalMinas => gente.length <= 2
+      ? 16
+      : gente.length <= 4
+      ? 28
+      : 51;
+
   Iterable<int> vecinos(int c) sync* {
     for (int dy = -1; dy <= 1; dy++) {
       for (int dx = -1; dx <= 1; dx++) {
         final x = c % lado + dx, y = c ~/ lado + dy;
-        if ((dx != 0 || dy != 0) && x >= 0 && x < lado && y >= 0 && y < lado)
+        if ((dx != 0 || dy != 0) && x >= 0 && x < lado && y >= 0 && y < lado) {
           yield y * lado + x;
+        }
       }
     }
   }
 
   @override
   void preparar() {
-    minas.addAll((List.generate(256, (i) => i)..shuffle(azar)).take(51));
+    minas.addAll(
+      (List.generate(totalCasillas, (i) => i)..shuffle(azar)).take(totalMinas),
+    );
   }
 
   @override
   int get columnas => lado;
+
   @override
   List<String> get mesa => [
-    for (int i = 0; i < 256; i++)
+    for (int i = 0; i < totalCasillas; i++)
       !vistas.contains(i)
           ? '·'
           : minas.contains(i)
           ? '⚑'
           : '${vecinos(i).where(minas.contains).length}',
   ];
-  bool bombardear = false;
+
+  @override
+  Map<String, dynamic> estadoPublico() => {
+    ...super.estadoPublico(),
+    'lado': lado,
+    'minasRestantes': minas.length,
+    'bombardear': false,
+    'explosion': ultimaExplosion,
+  };
+
   @override
   List<Movimiento> opciones(int p) {
     final r = <Movimiento>[];
-    for (int i = 0; i < 256; i++) {
-      if (vistas.contains(i) && !bombardear) continue;
+    for (int i = 0; i < totalCasillas; i++) {
+      if (vistas.contains(i)) continue;
       r.add(
         mover(
           'Revelar ${String.fromCharCode(65 + i % lado)}${1 + i ~/ lado}',
           () {
-            final pendientes = [i];
-            if (bombardear) {
-              bomba[p] = false;
-              for (int y = 0; y < 16; y++) {
-                for (int x = 0; x < 16; x++) {
-                  if ((x - i % 16).abs() <= 2 && (y - i ~/ 16).abs() <= 2)
-                    pendientes.add(y * 16 + x);
-                }
-              }
+            // Si pisa una mina: explota, se revelan todas y se pierde el juego
+            if (minas.contains(i)) {
+              vistas.addAll(minas);
+              _seqExplosion++;
+              ultimaExplosion = {'celda': i, 'seq': _seqExplosion};
+              resultado = gente.length == 1
+                  ? '¡Boom! Pisaste una mina · Perdiste'
+                  : '¡Boom! ${gente[p].nombre} pisó una mina y perdió';
+              return;
             }
-            bombardear = false;
-            int capturas = 0;
+
+            // Casilla segura: revela en cascada si tiene 0 minas alrededor
+            final pendientes = [i];
+            int reveladas = 0;
             while (pendientes.isNotEmpty) {
               final c = pendientes.removeLast();
               if (!vistas.add(c)) continue;
-              if (minas.contains(c)) {
-                capturas++;
-              } else if (!vecinos(c).any(minas.contains)) {
+              reveladas++;
+              if (!vecinos(c).any(minas.contains)) {
                 pendientes.addAll(vecinos(c));
               }
             }
-            puntos[p] += capturas;
-            if (puntos[p] >= 26 || minas.every(vistas.contains)) {
-              premiar('banderas');
-            } else if (capturas == 0) {
+            puntos[p] += reveladas;
+
+            // Victoria si ya se despejaron todas las casillas seguras
+            if (vistas.length >= totalCasillas - minas.length) {
+              vistas.addAll(minas);
+              resultado = gente.length == 1
+                  ? '¡Victoria! Despejaste todo el campo'
+                  : '¡Campo despejado! Ganó ${gente[p].nombre}';
+            } else {
               avanzar();
             }
           },
         ),
       );
     }
-    if (bomba[p] && puntos.any((v) => v > puntos[p]))
-      r.add(
-        mover(bombardear ? 'Cancelar bomba' : 'Usar bomba 5 × 5', () {
-          bombardear = !bombardear;
-        }),
-      );
     return r;
   }
 }

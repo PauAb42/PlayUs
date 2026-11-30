@@ -107,7 +107,7 @@ class _PantallaTelefonoState extends State<PantallaTelefono> {
       ),
     );
     if (salir == true && mounted) {
-      context.read<Cliente>().salir();
+      context.read<Cliente>().volverAlLobby();
     }
   }
 
