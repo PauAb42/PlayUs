@@ -7,6 +7,7 @@ import '../net/cliente.dart';
 import '../pantallas/catalogo.dart';
 import '../pantallas/estilo.dart';
 import 'circuito.dart';
+import 'mesa_uno.dart';
 import 'tapete.dart';
 
 IconData _figura(String s) => switch (s) {
@@ -369,6 +370,14 @@ class _PartidaState extends State<Partida> {
                           enviar: enviar,
                           esTv: !tel,
                         )
+                      else if (juego == Juego.uno)
+                        MesaUno(
+                          estado: e,
+                          opciones: opciones,
+                          mano: mano,
+                          enviar: enviar,
+                          esTv: !tel,
+                        )
                       else if (col > 0)
                         InteractiveViewer(
                           minScale: 1,
@@ -428,7 +437,9 @@ class _PartidaState extends State<Partida> {
                   ],
                 ),
 
-                if (mano.isNotEmpty && juego != Juego.parchis) ...[
+                if (mano.isNotEmpty &&
+                    juego != Juego.parchis &&
+                    juego != Juego.uno) ...[
                   const SizedBox(height: 18),
                   Text(
                     juego == Juego.loteria ? 'Tu tabla' : 'Tu juego',
@@ -488,7 +499,9 @@ class _PartidaState extends State<Partida> {
                     fichas(mano, privadas: true),
                 ],
 
-                if (opciones.isNotEmpty && juego != Juego.parchis) ...[
+                if (opciones.isNotEmpty &&
+                    juego != Juego.parchis &&
+                    juego != Juego.uno) ...[
                   const SizedBox(height: 16),
                   if (esAjedrez || esMinas)
                     Text(

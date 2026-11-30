@@ -168,8 +168,13 @@ class Uno extends Mesa {
   @override
   String get nombre => 'Uno';
   @override
+  int get minJugadores => 2;
+  @override
+  int get maxJugadores => 10;
+  @override
   String get reglas =>
-      'Iguala color o símbolo. Los comodines eligen color, +2 y +4 hacen robar y saltar. Tras robar, puedes jugar únicamente la carta robada. PlayUs anuncia UNO al quedar una carta. Quien vacía su mano suma las cartas rivales: números a su valor, acciones 20 y comodines 50. Gana al llegar a 500.';
+      'Iguala color, número o acción. Se juega una carta por turno; si no tienes, roba del mazo hasta poder tirar. Solo Salto o Reversa (con 2 jugadores) repiten turno. Grita UNO antes de quedarte con una carta.';
+
   final colores = ['Rojo', 'Azul', 'Verde', 'Amarillo'],
       tipos = [
         '0',
@@ -186,28 +191,37 @@ class Uno extends Mesa {
         'Reversa',
         '+2',
       ];
+
   final mazo = <int>[], pila = <int>[];
   late final manos = [for (final _ in gente) <int>[]];
+  late final dijoUno = List.filled(gente.length, false);
+  final podio = <int>[];
+
   int color = 0, sentido = 1;
-  int? robada;
-  int ronda = 0;
   bool eligeColor = false;
+  int? vulnerableUno;
+  int _seqCastigo = 0;
+  Map<String, dynamic>? ultimoCastigo;
+
   String cara(int c) => c >= 52
       ? (c == 52 ? 'Comodín' : '+4')
       : '${colores[c ~/ 13]} · ${tipos[c % 13]}';
+
   @override
   void preparar() {
     repartir();
   }
 
   void repartir() {
-    ronda++;
     sentido = 1;
-    robada = null;
     eligeColor = false;
-    turno = (ronda - 1) % gente.length;
+    vulnerableUno = null;
+    ultimoCastigo = null;
+    turno = 0;
     mazo.clear();
     pila.clear();
+    podio.clear();
+    dijoUno.fillRange(0, dijoUno.length, false);
     for (final h in manos) {
       h.clear();
     }
@@ -237,7 +251,6 @@ class Uno extends Mesa {
       avanzar(-1);
     } else if (c % 13 == 12) {
       robar(turno, 2);
-      avanzar();
     }
   }
 
@@ -251,23 +264,40 @@ class Uno extends Mesa {
           ..clear()
           ..add(cima);
       }
-      if (mazo.isNotEmpty) manos[p].add(mazo.removeLast());
+      if (mazo.isNotEmpty) {
+        manos[p].add(mazo.removeLast());
+        dijoUno[p] = false;
+      }
     }
   }
 
   @override
   List<String> get mesa => [
-    'Ronda $ronda',
     cara(pila.last),
     colores[color],
     for (final (i, h) in manos.indexed)
       '${gente[i].nombre} · ${h.length} cartas',
   ];
+
   @override
   List<String> mano(int p) => manos[p].map(cara).toList();
+
+  @override
+  Map<String, dynamic> estadoPublico() => {
+    ...super.estadoPublico(),
+    'cartaCima': pila.isEmpty ? '' : cara(pila.last),
+    'colorActivo': colores[color],
+    'sentido': sentido,
+    'mazoRestante': mazo.length,
+    'eligeColor': eligeColor,
+    'cantidades': [for (final h in manos) h.length],
+    'podio': [for (final idx in podio) gente[idx].nombre],
+    'castigo': ultimoCastigo,
+  };
+
   @override
   List<Movimiento> opciones(int p) {
-    if (eligeColor)
+    if (eligeColor) {
       return [
         for (int k = 0; k < 4; k++)
           mover('Elegir ${colores[k]}', () {
@@ -275,53 +305,115 @@ class Uno extends Mesa {
             eligeColor = false;
           }),
       ];
+    }
+
     final r = <Movimiento>[];
+
+    if (vulnerableUno != null && vulnerableUno != p) {
+      final v = vulnerableUno!;
+      r.add(
+        mover('Atrapar UNO (+2)', () {
+          robar(v, 2);
+          _seqCastigo++;
+          ultimoCastigo = {
+            'jugador': gente[v].nombre,
+            'cantidad': 2,
+            'seq': _seqCastigo,
+          };
+          mensaje = '¡${gente[v].nombre} olvidó decir UNO! Roba 2 cartas';
+          vulnerableUno = null;
+        }),
+      );
+    }
+
+    if (manos[p].length == 2 && !dijoUno[p]) {
+      r.add(
+        mover('Gritar UNO', () {
+          dijoUno[p] = true;
+          mensaje = '¡$actual gritó UNO!';
+        }),
+      );
+    }
+
     for (final c in manos[p].toSet()) {
-      if (robada != null && robada != c) continue;
-      if (c == 53 && manos[p].any((v) => v < 52 && v ~/ 13 == color)) continue;
-      if (c < 52 &&
+      final esComodinColor = c == 52;
+      final esMasCuatro = c == 53;
+
+      if (!esComodinColor &&
+          !esMasCuatro &&
           c ~/ 13 != color &&
           (pila.last >= 52 || c % 13 != pila.last % 13)) {
         continue;
       }
-      for (final k in c >= 52 ? [0, 1, 2, 3] : [c ~/ 13]) {
+
+      final destinosColor = esComodinColor
+          ? [0, 1, 2, 3]
+          : esMasCuatro
+          ? [color]
+          : [c ~/ 13];
+
+      for (final k in destinosColor) {
+        final textoMov = esComodinColor
+            ? '${cara(c)} → ${colores[k]}'
+            : cara(c);
         r.add(
-          mover(c >= 52 ? '${cara(c)} → ${colores[k]}' : cara(c), () {
-            robada = null;
+          mover(textoMov, () {
+            vulnerableUno = null;
             manos[p].remove(c);
-            if (manos[p].length == 1) mensaje = '$actual · ¡UNO!';
             pila.add(c);
             color = k;
 
+            if (manos[p].length == 1 && !dijoUno[p]) {
+              vulnerableUno = p;
+            } else if (manos[p].length > 1) {
+              dijoUno[p] = false;
+            }
+
             if (manos[p].isEmpty) {
-              if (c == 53 || c < 52 && c % 13 == 12)
-                robar((p + sentido) % gente.length, c == 53 ? 4 : 2);
-              final ganados = manos
-                  .expand((h) => h)
-                  .fold<int>(
-                    0,
-                    (n, v) =>
-                        n +
-                        (v >= 52
-                            ? 50
-                            : v % 13 >= 10
-                            ? 20
-                            : v % 13),
-                  );
-              puntos[p] += ganados;
-              mensaje = '${gente[p].nombre} ganó la ronda $ronda (+$ganados)';
-              if (puntos[p] >= 500) {
-                premiar('puntos');
-              } else {
-                repartir();
+              if (esMasCuatro || (c < 52 && c % 13 == 12)) {
+                final sig = (p + sentido) % gente.length;
+                final cant = esMasCuatro ? 4 : 2;
+                robar(sig, cant);
+                _seqCastigo++;
+                ultimoCastigo = {
+                  'jugador': gente[sig].nombre,
+                  'cantidad': cant,
+                  'seq': _seqCastigo,
+                };
               }
+              final orden = List.generate(gente.length, (i) => i)
+                ..sort((a, b) => manos[a].length.compareTo(manos[b].length));
+              podio
+                ..clear()
+                ..addAll(orden);
+              puntos[p] = 1;
+              resultado = '¡${gente[p].nombre} ganó la partida!';
               return;
             }
-            if (c < 52 && c % 13 == 11) sentido = -sentido;
+
+            if (c < 52 && c % 13 == 11) {
+              sentido = -sentido;
+            }
             avanzar(sentido);
-            if (c == 53 || (c < 52 && c % 13 == 12)) {
-              robar(turno, c == 53 ? 4 : 2);
-              avanzar(sentido);
+
+            if (esMasCuatro) {
+              robar(turno, 4);
+              _seqCastigo++;
+              ultimoCastigo = {
+                'jugador': gente[turno].nombre,
+                'cantidad': 4,
+                'seq': _seqCastigo,
+              };
+              mensaje = '${gente[turno].nombre} toma 4 cartas';
+            } else if (c < 52 && c % 13 == 12) {
+              robar(turno, 2);
+              _seqCastigo++;
+              ultimoCastigo = {
+                'jugador': gente[turno].nombre,
+                'cantidad': 2,
+                'seq': _seqCastigo,
+              };
+              mensaje = '${gente[turno].nombre} toma 2 cartas';
             } else if (c < 52 &&
                 (c % 13 == 10 || (c % 13 == 11 && gente.length == 2))) {
               avanzar(sentido);
@@ -330,30 +422,15 @@ class Uno extends Mesa {
         );
       }
     }
-    if (robada != null) {
-      r.add(
-        mover('Pasar', () {
-          robada = null;
-          avanzar(sentido);
-        }),
-      );
-    } else {
+
+    if (mazo.isNotEmpty || pila.length > 1) {
       r.add(
         mover('Robar una carta', () {
-          final antes = manos[p].length;
           robar(p, 1);
-          if (manos[p].length == antes) {
-            avanzar(sentido);
-            return;
-          }
-          robada = manos[p].last;
-          if (opciones(p).length == 1) {
-            robada = null;
-            avanzar(sentido);
-          }
         }),
       );
     }
+
     return r;
   }
 }
