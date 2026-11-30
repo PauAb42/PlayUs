@@ -1,26 +1,28 @@
 import 'mesa.dart';
-
 class Blackjack extends Mesa {
   @override
   String get id => 'blackjack';
   @override
   String get nombre => '21 Blackjack';
   @override
+  int get minJugadores => 1;
+  @override
+  int get maxJugadores => 6;
+  @override
   String get reglas =>
-      'Klondike de una carta. Alternen colores en las columnas y suban cada palo del as al rey. Solo un rey abre columna.';
-  late final mazo = baraja(), banca = [mazo.removeLast(), mazo.removeLast()];
-  late final manos = [
-    for (final _ in gente)
-      [
-        [mazo.removeLast(), mazo.removeLast()],
-      ],
-  ];
-  late final apuestas = [
-        for (final _ in gente) [2],
-      ],
-      seguro = List.filled(gente.length, false);
+      'Suma 21 o acércate más que el crupier sin pasarte. Coloca tu apuesta, pide cartas, plántate, dobla o divide pares. El Blackjack natural paga 3 a 2 y la banca pide hasta 17.';
+
+  late final mazo = baraja();
+  final banca = <int>[];
+  late final manos = [for (final _ in gente) <List<int>>[]];
+  late final apuestas = [for (final _ in gente) <int>[]];
+  late final resultadosMano = [for (final _ in gente) <String>[]];
+  late final seguro = List.filled(gente.length, false);
+
+  bool apostando = true;
   bool seguros = false;
   int sub = 0;
+
   int total(List<int> h) {
     int n = 0;
     bool as = false;
@@ -33,11 +35,28 @@ class Blackjack extends Mesa {
   }
 
   bool natural(List<int> h) => h.length == 2 && total(h) == 21;
+
   @override
   void preparar() {
-    banca.length;
-    manos.length;
-    puntos.fillRange(0, puntos.length, 18);
+    puntos.fillRange(0, puntos.length, 50);
+    apostando = true;
+    seguros = false;
+    turno = 0;
+  }
+
+  void _repartirInicial() {
+    apostando = false;
+    banca
+      ..clear()
+      ..addAll([mazo.removeLast(), mazo.removeLast()]);
+    for (int p = 0; p < gente.length; p++) {
+      manos[p] = [
+        [mazo.removeLast(), mazo.removeLast()],
+      ];
+      resultadosMano[p] = [''];
+    }
+    turno = 0;
+    sub = 0;
     seguros = valor(banca.first) == 1;
     if (!seguros) {
       if (natural(banca)) {
@@ -66,29 +85,46 @@ class Blackjack extends Mesa {
   void liquidar() {
     turno = 0;
     final bn = natural(banca);
-    while (!bn && total(banca) < 17) {
+    final algunVivo = manos.any((ms) => ms.any((h) => total(h) <= 21));
+    while (!bn && algunVivo && total(banca) < 17) {
       banca.add(mazo.removeLast());
     }
     final b = total(banca);
     for (int p = 0; p < gente.length; p++) {
       if (seguro[p] && bn) puntos[p] += 3;
+      resultadosMano[p] = [];
       for (final (i, h) in manos[p].indexed) {
         final t = total(h),
             a = apuestas[p][i],
             n = manos[p].length == 1 && natural(h);
-        if (t > 21) continue;
-        puntos[p] += bn
-            ? (n ? a : 0)
-            : n
-            ? a * 5 ~/ 2
-            : (b > 21 || t > b)
-            ? a * 2
-            : t == b
-            ? a
-            : 0;
+        if (t > 21) {
+          resultadosMano[p].add('Se pasó');
+          continue;
+        }
+        if (bn) {
+          if (n) {
+            puntos[p] += a;
+            resultadosMano[p].add('Empate');
+          } else {
+            resultadosMano[p].add('Pierde');
+          }
+        } else if (n) {
+          puntos[p] += a * 5 ~/ 2;
+          resultadosMano[p].add('Blackjack');
+        } else if (b > 21 || t > b) {
+          puntos[p] += a * 2;
+          resultadosMano[p].add('Gana');
+        } else if (t == b) {
+          puntos[p] += a;
+          resultadosMano[p].add('Empate');
+        } else {
+          resultadosMano[p].add('Pierde');
+        }
       }
     }
-    resultado = 'Banca: $b · Ronda liquidada';
+    resultado = b > 21
+        ? 'La banca se pasó ($b) · Ronda liquidada'
+        : 'Banca: $b · Ronda liquidada';
   }
 
   @override
@@ -96,6 +132,7 @@ class Blackjack extends Mesa {
     for (final (i, c) in banca.indexed)
       i == 1 && !terminado ? 'Oculta' : carta(c),
   ];
+
   @override
   List<String> mano(int p) => [
     for (final (i, h) in manos[p].indexed) ...[
@@ -104,12 +141,65 @@ class Blackjack extends Mesa {
       'Total ${total(h)}',
     ],
   ];
+
+  @override
+  Map<String, dynamic> estadoPublico() => {
+    ...super.estadoPublico(),
+    'fase': terminado
+        ? 'fin'
+        : apostando
+        ? 'apuestas'
+        : seguros
+        ? 'seguros'
+        : 'jugando',
+    'banca': [
+      for (final (i, c) in banca.indexed)
+        i == 1 && !terminado ? 'Oculta' : carta(c),
+    ],
+    'totalBanca': banca.isEmpty
+        ? 0
+        : terminado
+        ? total(banca)
+        : total([banca.first]),
+    'subActiva': sub,
+    'jugadores': [
+      for (int p = 0; p < gente.length; p++)
+        {
+          'manos': [
+            for (int i = 0; i < manos[p].length; i++)
+              {
+                'cartas': manos[p][i].map(carta).toList(),
+                'total': total(manos[p][i]),
+                'apuesta': i < apuestas[p].length ? apuestas[p][i] : 0,
+                'resultado': i < resultadosMano[p].length
+                    ? resultadosMano[p][i]
+                    : '',
+              },
+          ],
+        },
+    ],
+  };
+
   @override
   List<Movimiento> opciones(int p) {
+    if (apostando) {
+      return [
+        for (final monto in [2, 5, 10, 20])
+          if (puntos[p] >= monto)
+            mover('Apostar $monto', () {
+              puntos[p] -= monto;
+              apuestas[p] = [monto];
+              if (++turno == gente.length) {
+                _repartirInicial();
+              }
+            }),
+      ];
+    }
+
     if (seguros) {
       void decidir(bool tomar) {
         seguro[p] = tomar;
-        if (tomar) puntos[p]--;
+        if (tomar && puntos[p] >= 1) puntos[p]--;
         if (++turno == gente.length) {
           turno = 0;
           seguros = false;
@@ -123,10 +213,12 @@ class Blackjack extends Mesa {
 
       return [
         mover('Sin seguro', () => decidir(false)),
-        mover('Asegurar · 1 ficha', () => decidir(true)),
+        if (puntos[p] >= 1) mover('Asegurar · 1 ficha', () => decidir(true)),
       ];
     }
+
     final h = manos[p][sub];
+    final apuestaActual = apuestas[p][sub];
     return [
       mover('Pedir carta', () {
         h.add(mazo.removeLast());
@@ -136,22 +228,26 @@ class Blackjack extends Mesa {
         pasar();
         buscar();
       }),
-      if (h.length == 2)
+      if (h.length == 2 && puntos[p] >= apuestaActual)
         mover('Doblar', () {
-          puntos[p] -= apuestas[p][sub];
+          puntos[p] -= apuestaActual;
           apuestas[p][sub] *= 2;
           h.add(mazo.removeLast());
           pasar();
           buscar();
         }),
-      if (h.length == 2 && manos[p].length == 1 && valor(h[0]) == valor(h[1]))
+      if (h.length == 2 &&
+          manos[p].length == 1 &&
+          valor(h[0]) == valor(h[1]) &&
+          puntos[p] >= apuestaActual)
         mover('Separar el par', () {
           final as = valor(h.first) == 1;
           final nueva = [h.removeLast(), mazo.removeLast()];
           h.add(mazo.removeLast());
           manos[p].add(nueva);
-          apuestas[p].add(2);
-          puntos[p] -= 2;
+          apuestas[p].add(apuestaActual);
+          resultadosMano[p].add('');
+          puntos[p] -= apuestaActual;
           if (as) {
             turno++;
             sub = 0;

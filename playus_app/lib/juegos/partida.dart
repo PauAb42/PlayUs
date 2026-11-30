@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../net/cliente.dart';
 import '../pantallas/catalogo.dart';
 import '../pantallas/estilo.dart';
+import 'mesa_blackjack.dart';
 import 'mesa_gofish.dart';
 import 'mesa_minas.dart';
 import 'mesa_loteria.dart';
@@ -401,6 +402,13 @@ class _PartidaState extends State<Partida> {
                           enviar: enviar,
                           esTv: !tel,
                         )
+                      else if (juego == Juego.blackjack)
+                        MesaBlackjack(
+                          estado: e,
+                          opciones: opciones,
+                          enviar: enviar,
+                          esTv: !tel,
+                        )
                       else if (juego == Juego.minas)
                         MesaMinas(
                           estado: e,
@@ -462,7 +470,8 @@ class _PartidaState extends State<Partida> {
                     juego != Juego.poker &&
                     juego != Juego.loteria &&
                     juego != Juego.minas &&
-                    juego != Juego.pesca) ...[
+                    juego != Juego.pesca &&
+                    juego != Juego.blackjack) ...[
                   const SizedBox(height: 18),
                   Text(
                     juego == Juego.loteria ? 'Tu tabla' : 'Tu juego',
@@ -529,7 +538,8 @@ class _PartidaState extends State<Partida> {
                     juego != Juego.poker &&
                     juego != Juego.loteria &&
                     juego != Juego.minas &&
-                    juego != Juego.pesca) ...[
+                    juego != Juego.pesca &&
+                    juego != Juego.blackjack) ...[
                   const SizedBox(height: 16),
                   if (esAjedrez || esMinas)
                     Text(

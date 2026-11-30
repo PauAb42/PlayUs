@@ -141,6 +141,8 @@ void main() {
         }
         final boton = juego == Juego.solitario
             ? find.bySemanticsLabel('Robar o reciclar cartas')
+            : juego == Juego.blackjack
+            ? find.byType(OutlinedButton).first
             : find.byType(FilledButton).first;
         await Scrollable.ensureVisible(tester.element(boton), alignment: .5);
         await tester.pumpAndSettle();
