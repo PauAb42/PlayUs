@@ -434,15 +434,19 @@ class Uno extends Mesa {
     return r;
   }
 }
-
 class Pesca extends Mesa {
   @override
   String get id => 'pesca';
   @override
   String get nombre => 'Go Fish';
   @override
+  int get minJugadores => 2;
+  @override
+  int get maxJugadores => 6;
+  @override
   String get reglas =>
-      'Pide a otro jugador un valor que tengas. Si te lo entrega o lo pescas, repites. Cada grupo de cuatro vale un punto.';
+      'Pide a otro jugador un valor que tengas en tu mano. Si te lo entrega o lo pescas del lago, repites turno. Cada cuarteto (4 iguales) vale un punto.';
+
   late final mazo = baraja(),
       manos = [
         for (final _ in gente)
@@ -451,6 +455,12 @@ class Pesca extends Mesa {
               mazo.removeLast(),
           ],
       ];
+  late final librosHechos = [for (final _ in gente) <String>[]];
+  int _seqEvento = 0;
+  Map<String, dynamic>? ultimoEvento;
+
+  String _etiquetaValor(int v) => carta(v - 1).replaceAll('♣', '');
+
   @override
   void preparar() {
     for (int i = 0; i < gente.length; i++) {
@@ -459,24 +469,29 @@ class Pesca extends Mesa {
     normalizar();
   }
 
-  void libros(int p) {
+  bool libros(int p) {
     final h = manos[p];
+    bool completo = false;
     for (int v = 1; v <= 13; v++) {
       if (h.where((c) => valor(c) == v).length == 4) {
         h.removeWhere((c) => valor(c) == v);
         puntos[p]++;
+        librosHechos[p].add(_etiquetaValor(v));
+        completo = true;
       }
     }
+    return completo;
   }
 
   void normalizar() {
     if (manos.every((h) => h.isEmpty) && mazo.isEmpty) {
-      premiar('libros');
+      premiar('cuartetos');
       return;
     }
     for (int i = 0; i < gente.length; i++) {
       if (manos[turno].isEmpty && mazo.isNotEmpty) {
         manos[turno].add(mazo.removeLast());
+        libros(turno);
       }
       if (manos[turno].isNotEmpty) break;
       avanzar();
@@ -485,37 +500,91 @@ class Pesca extends Mesa {
 
   @override
   List<String> get mesa => ['${mazo.length} cartas en el lago'];
+
   @override
-  List<String> mano(int p) => manos[p].map(carta).toList();
+  List<String> mano(int p) {
+    final ordenada = [...manos[p]]..sort((a, b) => valor(a).compareTo(valor(b)));
+    return ordenada.map(carta).toList();
+  }
+
+  @override
+  Map<String, dynamic> estadoPublico() => {
+    ...super.estadoPublico(),
+    'lago': mazo.length,
+    'cantidades': [for (final h in manos) h.length],
+    'libros': [
+      for (final l in librosHechos) [...l],
+    ],
+    'evento': ultimoEvento,
+  };
+
   @override
   List<Movimiento> opciones(int p) {
     final r = <Movimiento>[];
-    for (final v in manos[p].map(valor).toSet()) {
+    final valores = manos[p].map(valor).toSet().toList()..sort();
+    for (final v in valores) {
+      final etiqueta = _etiquetaValor(v);
       for (final (i, h) in manos.indexed) {
         if (i == p || h.isEmpty) continue;
         r.add(
-          mover(
-            'Pedir ${carta(v - 1).replaceAll('♣', '')} a ${gente[i].nombre}',
-            () {
-              final recibidas = h.where((c) => valor(c) == v).toList();
-              h.removeWhere((c) => valor(c) == v);
-              if (recibidas.isEmpty && mazo.isNotEmpty) {
-                recibidas.add(mazo.removeLast());
-              }
+          mover('Pedir $etiqueta a ${gente[i].nombre}', () {
+            final recibidas = h.where((c) => valor(c) == v).toList();
+            h.removeWhere((c) => valor(c) == v);
+
+            String tipo;
+            String texto;
+
+            if (recibidas.isNotEmpty) {
               manos[p].addAll(recibidas);
-              libros(p);
-              if (!recibidas.any((c) => valor(c) == v)) avanzar();
-              normalizar();
-            },
-          ),
+              tipo = 'acierto';
+              texto =
+                  '${gente[i].nombre} entregó ${recibidas.length} ($etiqueta) a ${gente[p].nombre}';
+            } else {
+              tipo = 'pesca';
+              if (mazo.isNotEmpty) {
+                final pescada = mazo.removeLast();
+                manos[p].add(pescada);
+                if (valor(pescada) == v) {
+                  tipo = 'acierto';
+                  texto =
+                      '¡${gente[p].nombre} pescó un $etiqueta y repite turno!';
+                } else {
+                  texto = '¡A pescar! ${gente[i].nombre} no tenía $etiqueta';
+                }
+              } else {
+                texto = '${gente[i].nombre} no tenía $etiqueta';
+              }
+            }
+
+            final hizoLibro = libros(p);
+            if (hizoLibro) {
+              tipo = 'libro';
+              texto = '¡${gente[p].nombre} completó un cuarteto!';
+            }
+
+            _seqEvento++;
+            ultimoEvento = {'tipo': tipo, 'texto': texto, 'seq': _seqEvento};
+            mensaje = texto;
+
+            if (tipo == 'pesca') avanzar();
+            normalizar();
+          }),
         );
       }
     }
-    if (r.isEmpty) {
+    if (r.isEmpty && mazo.isNotEmpty) {
       r.add(
         mover('Pescar', () {
           manos[p].add(mazo.removeLast());
-          libros(p);
+          final hizoLibro = libros(p);
+          _seqEvento++;
+          ultimoEvento = {
+            'tipo': hizoLibro ? 'libro' : 'pesca',
+            'texto': hizoLibro
+                ? '¡${gente[p].nombre} completó un cuarteto!'
+                : '${gente[p].nombre} pescó una carta del lago',
+            'seq': _seqEvento,
+          };
           avanzar();
           normalizar();
         }),

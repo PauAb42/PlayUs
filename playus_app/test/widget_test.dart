@@ -132,6 +132,13 @@ void main() {
         findsOneWidget,
       );
       if (juego != Juego.ajedrez && juego != Juego.minas) {
+        if (juego == Juego.pesca &&
+            find.byType(FilledButton).evaluate().isEmpty) {
+          final carta = find.byType(GestureDetector).first;
+          await Scrollable.ensureVisible(tester.element(carta), alignment: .5);
+          await tester.tap(carta);
+          await tester.pump();
+        }
         final boton = juego == Juego.solitario
             ? find.bySemanticsLabel('Robar o reciclar cartas')
             : find.byType(FilledButton).first;

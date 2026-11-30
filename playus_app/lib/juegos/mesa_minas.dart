@@ -128,10 +128,14 @@ class _MesaMinasState extends State<MesaMinas> {
           const SizedBox(height: 10),
         ],
 
-        // Contenedor principal estilo Google Minesweeper
+        // Contenedor principal estilo Google Minesweeper, adaptado al alto del celular
         Center(
           child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: widget.esTv ? 560 : 460),
+            constraints: BoxConstraints(
+              maxWidth: widget.esTv
+                  ? 560
+                  : math.min(460, MediaQuery.sizeOf(context).height * 0.50),
+            ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(16),
               child: Column(
@@ -229,6 +233,7 @@ class _MesaMinasState extends State<MesaMinas> {
                         return Stack(
                           children: [
                             GridView.builder(
+                              padding: EdgeInsets.zero,
                               primary: false,
                               physics: const NeverScrollableScrollPhysics(),
                               gridDelegate:
@@ -277,8 +282,9 @@ class _MesaMinasState extends State<MesaMinas> {
                                       return;
                                     }
                                     setState(() {
-                                      _celdaActiva =
-                                          _celdaActiva == i ? null : i;
+                                      _celdaActiva = _celdaActiva == i
+                                          ? null
+                                          : i;
                                     });
                                   },
                                   child: Container(
@@ -292,9 +298,8 @@ class _MesaMinasState extends State<MesaMinas> {
                                             )
                                           : !cubierta && !esMina
                                           ? Border.all(
-                                              color: const Color(
-                                                0xff87af3a,
-                                              ).withValues(alpha: 0.22),
+                                              color: const Color(0xff87af3a)
+                                                  .withValues(alpha: 0.22),
                                               width: 0.4,
                                             )
                                           : null,
@@ -585,26 +590,29 @@ class _ChipJugadorMinas extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AvatarJugador(indice: avatar, tamano: 22),
-              const SizedBox(width: 4),
-              const Icon(
-                Icons.flag_rounded,
-                size: 13,
-                color: Color(0xffef4444),
-              ),
-              Text(
-                '$banderas',
-                style: const TextStyle(
-                  fontWeight: FontWeight.w900,
-                  fontSize: 12,
-                  color: tinta,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AvatarJugador(indice: avatar, tamano: 22),
+                const SizedBox(width: 4),
+                const Icon(
+                  Icons.flag_rounded,
+                  size: 13,
+                  color: Color(0xffef4444),
                 ),
-              ),
-            ],
+                Text(
+                  '$banderas',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w900,
+                    fontSize: 12,
+                    color: tinta,
+                  ),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 3),
           Text(
