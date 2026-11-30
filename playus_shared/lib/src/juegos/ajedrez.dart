@@ -19,6 +19,7 @@ class Ajedrez extends Mesa {
   final dobles = <int, int>{};
   final repeticiones = <String, int>{};
   int sinCaptura = 0;
+  int? ultimoOrigen, ultimoDestino;
   final simbolos = {'T': '♜', 'C': '♞', 'A': '♝', 'D': '♛', 'R': '♚', 'P': '♟'};
   final colores = ['Blancas', 'Negras'];
   bool dentro(int x, int y) => x >= 0 && x < 8 && y >= 0 && y < 8;
@@ -44,6 +45,12 @@ class Ajedrez extends Mesa {
   ];
   @override
   List<String> mano(int p) => ['Bando ${p + 1} · ${colores[p]}'];
+  @override
+  Map<String, dynamic> estadoPublico() => {
+    ...super.estadoPublico(),
+    'enJaque': !terminado && enJaque(turno),
+    'ultimaJugada': ultimoOrigen == null ? [] : [ultimoOrigen, ultimoDestino],
+  };
   Iterable<int> destinos(int c, int p, String tipo) sync* {
     final x = c % 8, y = c ~/ 8;
     if (tipo == 'P') {
@@ -179,6 +186,8 @@ class Ajedrez extends Mesa {
             '${simbolos[f.tipo]} ${coord(c)} → ${coord(n)}${corona == null ? '' : ' = $corona'}',
             () {
               aplicar();
+              ultimoOrigen = c;
+              ultimoDestino = n;
               movidas.addAll([c, n, ?torre]);
               if (capt != null) puntos[p]++;
               sinCaptura = f.tipo == 'P' || capt != null ? 0 : sinCaptura + 1;
